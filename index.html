@@ -65,6 +65,8 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .hits{list-style:none;padding:0;margin:0;display:grid;gap:4px}
 .hits li{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;background:var(--pane);border-radius:8px;padding:10px 14px;font-size:15px}
 .hits li b{font-weight:600;font-variant-numeric:tabular-nums}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:14px;margin-top:10px;display:grid;gap:8px;text-align:center}
+#drop.over{border-color:var(--or);background:var(--bg)}#drop small{color:var(--mute);font-size:13px}#drop .row{justify-content:center}
 #tpl{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
 #tpl li{display:flex;gap:8px;align-items:center;background:var(--bg);border-radius:8px;padding:6px 6px 6px 12px;font-size:14px}
 #tpl li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -108,15 +110,20 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
    <summary>Your own sequences <span id="ownN" class="tag"></span></summary>
    <label for="paste" style="margin-top:10px">Paste FASTA (one or many records)</label>
    <textarea id="paste" rows="4" placeholder=">my_sequence&#10;ATGC..."></textarea>
-   <div class="row" style="margin-top:8px">
-    <button class="ghost" id="addPaste" type="button">Add pasted</button>
-    <input type="file" id="file" multiple accept=".fa,.fasta,.fna,.ffn,.txt,.seq" aria-label="Upload FASTA files" style="max-width:100%">
+   <div class="row" style="margin-top:8px"><button class="ghost" id="addPaste" type="button">Add pasted</button></div>
+   <div id="drop">
+    <b>Drop FASTA files or a whole folder here</b>
+    <div class="row"><button class="ghost" id="pickFiles" type="button">Choose files</button><button class="ghost" id="pickFolder" type="button">Choose folder</button></div>
+    <small>.fasta .fa .fna .fas (also .gz) · subfolders included · each file = one genome · files stay on your computer</small>
+    <input type="file" id="file" multiple accept=".fa,.fasta,.fna,.fas,.ffn,.seq,.txt,.gz" hidden>
+    <input type="file" id="folder" webkitdirectory multiple hidden>
    </div>
    <div class="row" style="margin-top:10px">
-    <div><label for="acc">NCBI accession(s), local copy only</label><input id="acc" placeholder="NC_000913.3" style="width:100%"></div>
+    <div><label for="acc">NCBI accession(s)</label><input id="acc" placeholder="NC_000913.3" style="width:100%"></div>
     <button class="ghost" id="fetch" type="button" style="flex:0 0 auto">Fetch</button>
    </div>
    <label class="chk"><input type="checkbox" id="circ"> Treat newly added sequences as circular</label>
+   <div id="ownBar" class="row" style="margin-top:10px;align-items:center;display:none"><span id="ownInfo" class="hint" style="margin:0;flex:1"></span><button class="ghost sm" id="ownClear" type="button" style="flex:0 0 auto">Remove all</button></div>
    <ul id="tpl"></ul>
   </details>
  </section>
@@ -330,15 +337,59 @@ function parseFasta(txt,base){
  }
  return recs.map(r=>({id:r.id,desc:r.desc,seq:r.parts.join('').toUpperCase().replace(/[^A-Z]/g,'')})).filter(r=>r.seq.length);
 }
-function addOwn(recs,circ){for(const r of recs){const{pk,x}=packSeq(r.seq);OWN.push({k:++ownId,id:r.id,desc:r.desc,n:r.seq.length,pk,x,circular:circ??$('circ').checked})}drawOwn()}
+/* each added file (or paste, or accession) is one genome; its records are packed together */
+function addGenome(name,recs,circ){
+ const parts=[],R=[];let off=0;
+ for(const r of recs){const{pk,x}=packSeq(r.seq);R.push({id:r.id,t:r.desc,n:r.seq.length,o:off,x});parts.push(pk);off+=pk.length}
+ const pk=new Uint8Array(off);let o=0;for(const q of parts){pk.set(q,o);o+=q.length}
+ OWN.push({k:++ownId,id:name,desc:recs.length===1?recs[0].desc:`${recs.length} sequences`,n:R.reduce((a,r)=>a+r.n,0),pk,recs:R,circular:circ??$('circ').checked});
+}
 function drawOwn(){
  $('ownN').textContent=OWN.length||'';
- $('tpl').innerHTML=OWN.map((t,i)=>`<li><span title="${esc(t.desc)}">${esc(t.id)}</span><small>${t.n.toLocaleString()} bp</small><label><input type="checkbox" data-c="${i}" ${t.circular?'checked':''}>circular</label><button type="button" data-x="${i}" aria-label="Remove ${esc(t.id)}">✕</button></li>`).join('');
+ const tot=OWN.reduce((a,t)=>a+t.n,0);
+ $('ownBar').style.display=OWN.length>1?'':'none';
+ $('ownInfo').textContent=`${OWN.length} genome${OWN.length===1?'':'s'} · ${(tot/1e6).toFixed(tot<1e5?3:1)} Mb`;
+ $('tpl').innerHTML=OWN.slice(0,300).map((t,i)=>`<li><span title="${esc(t.desc)}">${esc(t.id)}</span><small>${t.recs.length>1?t.recs.length+' contigs · ':''}${t.n.toLocaleString()} bp</small><label><input type="checkbox" data-c="${i}" ${t.circular?'checked':''}>circular</label><button type="button" data-x="${i}" aria-label="Remove ${esc(t.id)}">✕</button></li>`).join('')+(OWN.length>300?`<li><span style="color:var(--mute)">+ ${OWN.length-300} more</span></li>`:'');
 }
 $('tpl').addEventListener('click',e=>{const x=e.target.dataset.x;if(x!=null){OWN.splice(+x,1);drawOwn()}});
 $('tpl').addEventListener('change',e=>{const c=e.target.dataset.c;if(c!=null)OWN[+c].circular=e.target.checked});
-$('addPaste').onclick=()=>{const r=parseFasta($('paste').value,'seq_'+(ownId+1));if(!r.length)return say('Nothing to add: paste a FASTA record or raw sequence.',1);addOwn(r);$('paste').value='';say(`Added ${r.length} sequence(s).`)};
-$('file').onchange=async e=>{let n=0;for(const f of e.target.files){const r=parseFasta(await f.text(),f.name.replace(/\.[^.]+$/,''));n+=r.length;addOwn(r)}say(`Added ${n} sequence(s) from file.`);e.target.value=''};
+$('ownClear').onclick=()=>{OWN.length=0;drawOwn();say('Removed all your sequences.')};
+$('addPaste').onclick=()=>{const r=parseFasta($('paste').value,'pasted_'+(ownId+1));if(!r.length)return say('Nothing to add: paste a FASTA record or raw sequence.',1);addGenome('pasted_'+(ownId+1),r);drawOwn();$('paste').value='';say(`Added ${r.length} sequence${r.length>1?'s':''} as one template.`)};
+const FA=/\.(fa|fasta|fna|fas|ffn|seq|txt)(\.gz)?$/i;
+async function readFile(f){
+ if(/\.gz$/i.test(f.name)){if(!self.DecompressionStream)throw Error('gzip not supported');return await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text()}
+ return await f.text();
+}
+async function addFiles(files){
+ const all=[...files],list=all.filter(f=>FA.test(f.name)&&!f.name.startsWith('.')),skipped=all.length-list.length;
+ if(!list.length)return say(`No FASTA files found${skipped?` (${skipped} other file${skipped===1?'':'s'} skipped)`:''}. Accepted: .fasta .fa .fna .fas, or the same ending in .gz.`,1);
+ let n=0;const bad=[];
+ for(let i=0;i<list.length;i++){
+  const f=list[i];say(`Reading ${i+1} of ${list.length}: ${f.name}…`);
+  try{const nm=f.name.replace(/\.gz$/i,'').replace(/\.[^.]+$/,''),recs=parseFasta(await readFile(f),nm);if(!recs.length){bad.push(f.name);continue}addGenome(nm,recs);n++}catch(_){bad.push(f.name)}
+  if(i%5===4){drawOwn();await new Promise(r=>setTimeout(r,0))}
+ }
+ drawOwn();$('own').open=true;
+ say(`Added ${n} genome${n===1?'':'s'}${skipped?` · skipped ${skipped} non-FASTA file${skipped===1?'':'s'}`:''}${bad.length?` · could not read ${bad.length}: ${bad.slice(0,3).join(', ')}${bad.length>3?'…':''}`:''}.`,bad.length>0);
+}
+$('pickFiles').onclick=()=>$('file').click();
+$('pickFolder').onclick=()=>$('folder').click();
+$('file').onchange=e=>{addFiles(e.target.files).finally(()=>e.target.value='')};
+$('folder').onchange=e=>{addFiles(e.target.files).finally(()=>e.target.value='')};
+async function entryFiles(en,out){
+ if(en.isFile)out.push(await new Promise((res,rej)=>en.file(res,rej)));
+ else if(en.isDirectory){const rd=en.createReader();let b;do{b=await new Promise((res,rej)=>rd.readEntries(res,rej));for(const x of b)await entryFiles(x,out)}while(b.length)}
+}
+{const dz=$('drop');
+ for(const t of['dragenter','dragover'])dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')});
+ for(const t of['dragleave','drop'])dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')});
+ dz.addEventListener('drop',async e=>{
+  const items=[...(e.dataTransfer.items||[])],ents=items.map(it=>it.webkitGetAsEntry?.()).filter(Boolean),out=[];
+  try{if(ents.length)for(const en of ents)await entryFiles(en,out);else out.push(...e.dataTransfer.files)}catch(_){out.push(...e.dataTransfer.files)}
+  addFiles(out);
+ });
+ for(const t of['dragover','drop'])addEventListener(t,e=>{if(!dz.contains(e.target))e.preventDefault()});
+}
 $('fetch').onclick=async()=>{
  const ids=$('acc').value.split(/[\s,;]+/).filter(Boolean);if(!ids.length)return;
  for(const id of ids){
@@ -348,7 +399,7 @@ $('fetch').onclick=async()=>{
    const fa=await fetch(`${u}efetch.fcgi?db=nuccore&id=${encodeURIComponent(id)}&rettype=fasta&retmode=text`).then(r=>{if(!r.ok)throw Error(r.status);return r.text()});
    let circ=null;
    try{const j=await fetch(`${u}esummary.fcgi?db=nuccore&id=${encodeURIComponent(id)}&retmode=json`).then(r=>r.json());const k=j.result.uids[0];circ=j.result[k].topology==='circular'}catch(_){}
-   const r=parseFasta(fa,id);if(!r.length)throw Error('empty');addOwn(r,circ);say(`Added ${id}${circ?' (circular)':''}.`);
+   const r=parseFasta(fa,id);if(!r.length)throw Error('empty');addGenome(id,r,circ);drawOwn();say(`Added ${id}${circ?' (circular)':''}.`);
   }catch(err){
    $('msg').className='err';$('msg').innerHTML=`Couldn't reach NCBI from this page. Download the FASTA from <a href="https://www.ncbi.nlm.nih.gov/nuccore/${encodeURIComponent(id)}?report=fasta" target="_blank" rel="noopener">NCBI nuccore</a> and upload it.`;
    return;
@@ -410,7 +461,7 @@ async function run(){
  if(P.min>P.max)return say('Min product size is larger than max.',1);
  busy=true;$('run').disabled=true;const t0=performance.now();
  const U=[],groups=[],prods=[],sites=[],failed=[];let net=0,stop=false,last=0;
- for(const t of OWN){groups.push({kind:'own',label:t.id,sub:'your sequence',pk:t.pk,recs:[{u:U.length,po:0,n:t.n,c:t.circular,x:t.x}]});U.push({g:groups.length-1,id:t.id,title:t.desc,n:t.n,c:t.circular,pk:t.pk,po:0,x:t.x})}
+ for(const t of OWN){const gi=groups.length;groups.push({kind:'own',label:t.id,sub:'your sequence',pk:t.pk,recs:t.recs.map(r=>{U.push({g:gi,id:r.id,title:r.t,n:r.n,c:t.circular,pk:t.pk,po:r.o,x:r.x});return{u:U.length-1,po:r.o,n:r.n,c:t.circular,x:r.x}})})}
  for(const g of lib){const gi=groups.length;groups.push({kind:'lib',label:g.sp,sub:g.st,g,recs:g.r.map(r=>{U.push({g:gi,id:r.id,title:r.t,n:r.n,c:r.c,po:r.o,x:r.x,acc:g.a});return{u:U.length-1,po:r.o,n:r.n,c:r.c,x:r.x}})})}
  R={U,groups,sets,P,prods,cap:false,done:0,running:true};
  const queue=groups.map((G,i)=>i).sort((a,b)=>priority(groups[a])-priority(groups[b])||a-b);

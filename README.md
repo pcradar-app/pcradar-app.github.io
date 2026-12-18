@@ -9,7 +9,7 @@ In-silico PCR in the browser. Paste a primer pair (and optional probe), click **
 - Near-miss report: when one primer binds but no product forms, shows the closest site of the other primer, its mismatches and the product size it would give
 - Products with 2 or more mismatches in a primer are labelled "weak"
 - Results: hit summary, virtual gel, map of product positions, product table with primer alignments, amplicon sequences, and CSV/FASTA copy
-- Your own FASTA sequences can be pasted or uploaded
+- Your own genomes: paste FASTA, upload files, or upload or drag-and-drop a whole folder (subfolders and .gz included; each file is one genome, contigs grouped). Files are processed only in your browser and never uploaded anywhere
 
 ## Use
 Open the GitHub Pages site. The first full run downloads the library (a few hundred MB), which is then kept in the browser.
