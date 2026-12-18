@@ -248,7 +248,7 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IU={A:1,C:2,G:4,T:8,U:8,R:5,Y:10,S:6,W:9,K:12,M:3,B:14,D:13,H:11,V:7,N:15};
 const COL=['#ff7a1a','#1f8fd1','#2bb673','#e0457b','#c99a2e','#0fb5ae'];
-let MAN=[],SEL=new Set(),OWN=[],R=null,ownId=0;
+const LIBV='2026-12-18-350';let MAN=[],SEL=new Set(),OWN=[],R=null,ownId=0;
 const PK=new Map(); // acc -> Uint8Array packed genome
 
 /* ---------- packing user sequences ---------- */
@@ -268,7 +268,7 @@ function b64(s){const b=atob(s),n=b.length,u=new Uint8Array(n);for(let i=0;i<n;i
 /* ---------- genome library ---------- */
 async function loadMan(){
  try{
-  MAN=await fetch('genomes.json').then(r=>{if(!r.ok)throw 0;return r.json()});
+  MAN=await fetch('genomes.json?v='+LIBV).then(r=>{if(!r.ok)throw 0;return r.json()});
   drawLib();
  }catch(_){
   $('libBox').innerHTML='<p class="hint">The genome library loads only in the online version of this app. Here, add your own sequences below.</p>';
