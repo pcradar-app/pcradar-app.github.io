@@ -358,7 +358,7 @@ $('fetch').onclick=async()=>{
 function say(t,err){$('msg').className=err?'err':'';$('msg').textContent=t}
 
 /* ---------- primers ---------- */
-let PS=[{name:'16S 27F/1492R',F:'AGAGTTTGATCMTGGCTCAG',R:'TACGGYTACCTTGTTACGACTT',P:''}];
+let PS=[{name:'',F:'',R:'',P:''}];
 const clean=x=>(x||'').toUpperCase().replace(/[^A-Z]/g,'');
 const okSeq=x=>!x||/^[ACGTURYSWKMBDHVN]+$/.test(x);
 function drawPS(){
@@ -567,7 +567,7 @@ async function boot(d){
  window.claude?.hot?.snapshot?.(state);
  await loadMan();
  if(!MAN.length)$('mode').value='ticked',setMode();
- if(MAN.length&&$('mode').value==='ticked')run();
+ if(MAN.length&&$('mode').value==='ticked'&&parsePrimers().sets.length)run();
  else $('hits').innerHTML='<h2>Paste your primers and run</h2><p class="hint">The whole library is searched automatically: '+MAN.length+' genomes and resistance gene sets. Only templates with products are shown.</p>';
 }
 const H=window.claude?.hot;H?.ready?H.ready(boot):boot(H?.data??{});
