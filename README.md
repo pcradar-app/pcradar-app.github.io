@@ -12,7 +12,7 @@ In-silico PCR in the browser. Paste a primer pair (and optional probe), click **
 - Your own FASTA sequences can be pasted or uploaded
 
 ## Use
-Open the GitHub Pages site. The first full run downloads the library (~340 MB), which is then kept in the browser.
+Open the GitHub Pages site. The first full run downloads the library (a few hundred MB), which is then kept in the browser.
 
 To run it locally, serve the folder with any static server (for example `python3 -m http.server`) and open `http://localhost:8000`. Opening `index.html` directly from disk will not load the library.
 
