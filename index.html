@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PCRadar</title>
+<meta name="claude:search" content="PCRadar, a browser-based in-silico PCR simulator with a built-in library of reference bacterial and viral genomes and NCBI antimicrobial resistance gene alleles. Pick genomes or upload FASTA templates, enter primer sets with degenerate bases and an optional probe, and it finds every predicted amplicon on both strands with mismatch and 3-prime end rules. Results show a product table with primer alignments, a simulated agarose gel, and a genome position map, similar to the EHU in silico PCR tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e6eef7);--mute:light-dark(#5a6b80,#9fb2c8);--sky:#4fb3e8;--or:#ff7a1a;--line:light-dark(#d9e4ee,#1f3550);--pane:light-dark(#f3f8fc,#10223a);--mono:'JetBrains Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;min-height:44px;padding:0 16px;font-weight:600;background:var(--ink);color:var(--bg)}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+input,select,textarea{font-size:16px;background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px}
+textarea{width:100%;font-family:var(--mono);font-size:14px;resize:vertical}
+label{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sky);color:#10223a}
+header .in{max-width:1240px;margin:auto;padding:28px 20px 24px;display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;max-width:62ch}
+#stat{display:flex;gap:28px;flex-wrap:wrap}
+#stat div{font-size:14px}#stat b{display:block;font:600 34px/1 Outfit,sans-serif}
+</style>
+<header><div class="in">
+ <div><h1>PCRadar</h1><p>Predict every amplicon your primers make on your templates: both strands, degenerate bases, mismatch limits, 3′-end rule, circular genomes.</p></div>
+ <div id="stat"></div>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:auto;padding:24px 20px 60px;display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.side{display:grid;gap:22px}
+.box{background:var(--pane);border-radius:12px;padding:18px}
+.box h2{font-size:20px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 auto}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.grid2 input,.grid2 select{width:100%}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+#lib{max-height:420px;overflow:auto;background:var(--bg);border-radius:8px;border:1.5px solid var(--line)}
+#lib h3{font:600 14px Outfit,Inter,sans-serif;color:var(--ink);padding:10px 12px 4px;position:sticky;top:0;background:var(--bg);z-index:1;border-bottom:1px solid var(--line)}
+#lib h4{font:600 12px Inter,sans-serif;color:var(--mute);padding:10px 12px 2px;margin:0}
+#lib label.sp{font-weight:600}#lib label.st{padding-left:40px}
+#lib label{display:flex;gap:10px;align-items:baseline;margin:0;padding:6px 12px;color:var(--ink);font-size:14px;cursor:pointer}
+#lib label:hover{background:var(--pane)}#lib input{min-height:0;width:18px;height:18px;flex:none;align-self:center}
+#lib i{font-style:italic}#lib small{color:var(--mute);margin-left:auto;text-align:right;flex:none;max-width:38%;font-size:12px;line-height:1.3}
+#selRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 6px}#selRow span{flex:1 1 100%}
+button.sm{min-height:36px;padding:0 12px;font-size:14px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+#libBox.auto #lib,#libBox.auto #selRow,#libBox.auto #q{opacity:.45}
+#hits h2{font-size:24px;margin-bottom:10px}
+.hits{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.hits li{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;background:var(--pane);border-radius:8px;padding:10px 14px;font-size:15px}
+.hits li b{font-weight:600;font-variant-numeric:tabular-nums}
+#tpl{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+#tpl li{display:flex;gap:8px;align-items:center;background:var(--bg);border-radius:8px;padding:6px 6px 6px 12px;font-size:14px}
+#tpl li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tpl li small{color:var(--mute);white-space:nowrap}
+#tpl li label{margin:0;display:flex;gap:4px;align-items:center;font-size:13px}
+#tpl li button{min-height:36px;padding:0 10px;background:transparent;color:var(--mute)}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;margin:10px 0 0}
+.chk input{min-height:0;width:20px;height:20px}
+#run{width:100%;background:var(--or);color:#10223a;font-size:17px;min-height:52px}
+#msg{font-size:14px;margin:8px 0 0;color:var(--mute)}
+#msg.err{color:#d6331a}
+</style>
+<style>
+.full{grid-column:1/-1}
+.pt input{width:100%;font-family:var(--mono);font-size:15px;text-transform:uppercase}
+.pt input[data-k=name]{font-family:Inter,sans-serif;text-transform:none}
+.pt td{border:0;padding:4px 6px 4px 0}.pt th{border:0;padding:0 6px 4px 0}
+.pt td:last-child{width:48px}.pt td:first-child{width:18%}.pt td:nth-child(4){width:22%}
+.pt button{background:transparent;color:var(--mute);padding:0 12px}
+.pt .bad{border-color:#d6331a}
+</style>
+<main>
+<section class="box full">
+ <h2>Primer sets</h2>
+ <div class="scroll"><table class="pt stack"><thead><tr><th>Name</th><th>Forward primer 5′→3′</th><th>Reverse primer 5′→3′</th><th>Probe 5′→3′ (optional)</th><th></th></tr></thead><tbody id="ps"></tbody></table></div>
+ <div class="row" style="margin-top:8px"><button class="ghost" id="addSet" type="button" style="flex:0 0 auto">+ Add primer set</button><p class="hint" style="margin:0">IUPAC degenerate codes allowed. Enter the reverse primer as ordered, not reverse-complemented.</p></div>
+</section>
+<div class="side">
+ <section class="box">
+  <h2>1 · Templates</h2>
+  <div id="libBox" class="auto">
+   <label for="mode">What to search</label>
+   <select id="mode" style="width:100%;margin-bottom:6px"><option value="auto">Whole library: every genome and gene (automatic)</option><option value="ticked">Only the genomes I tick below</option></select>
+   <p class="hint" id="autoNote" style="margin:0 0 12px">Paste primers and run: all genomes and resistance genes are searched, and only the ones with products are shown. The first run downloads the library (~240 MB) and keeps it in this browser.</p>
+   <label for="q">Genome library: search species or strain</label>
+   <input id="q" type="search" placeholder="e.g. Klebsiella, MRSA, QC strain, carbapenemase" style="width:100%">
+   <div id="selRow"><span id="selInfo" class="hint" style="margin:0"></span><button class="ghost sm" id="selAll" type="button" style="flex:0 0 auto">Select shown</button><button class="ghost sm" id="selNone" type="button" style="flex:0 0 auto">Clear</button></div>
+   <div id="lib" role="group" aria-label="Genome library"></div>
+  </div>
+  <details id="own" style="margin-top:14px">
+   <summary>Your own sequences <span id="ownN" class="tag"></span></summary>
+   <label for="paste" style="margin-top:10px">Paste FASTA (one or many records)</label>
+   <textarea id="paste" rows="4" placeholder=">my_sequence&#10;ATGC..."></textarea>
+   <div class="row" style="margin-top:8px">
+    <button class="ghost" id="addPaste" type="button">Add pasted</button>
+    <input type="file" id="file" multiple accept=".fa,.fasta,.fna,.ffn,.txt,.seq" aria-label="Upload FASTA files" style="max-width:100%">
+   </div>
+   <div class="row" style="margin-top:10px">
+    <div><label for="acc">NCBI accession(s), local copy only</label><input id="acc" placeholder="NC_000913.3" style="width:100%"></div>
+    <button class="ghost" id="fetch" type="button" style="flex:0 0 auto">Fetch</button>
+   </div>
+   <label class="chk"><input type="checkbox" id="circ"> Treat newly added sequences as circular</label>
+   <ul id="tpl"></ul>
+  </details>
+ </section>
+
+ <section class="box">
+  <h2>2 · Stringency</h2>
+  <div class="grid2">
+   <div><label for="mm">Max mismatches / primer</label><select id="mm"><option>0</option><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
+   <div><label for="e3">3′ bases that must match</label><input id="e3" type="number" min="0" max="10" value="3"></div>
+   <div><label for="minS">Min product (bp)</label><input id="minS" type="number" min="1" value="50"></div>
+   <div><label for="maxS">Max product (bp)</label><input id="maxS" type="number" min="10" value="5000"></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="single" checked> Report single-primer products (F–F, R–R)</label>
+ </section>
+
+ <div><button id="run" type="button">Run PCR</button><p id="msg"></p></div>
+</div>
+
+<style>
+.res{display:grid;gap:26px}
+.res h2{font-size:24px;margin-bottom:10px}
+#gelWrap{background:#0e1a28;border-radius:12px;padding:12px;color:#cfe3f5}
+#gel{width:100%;height:340px;display:block}
+#legend{font-size:13px;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px;color:#9fb2c8}
+#map .t{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:12px;align-items:center;margin:8px 0;font-size:14px}
+#map .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#map .bar{position:relative;height:22px;background:var(--pane);border-radius:4px}
+#map .bar i{position:absolute;top:3px;bottom:3px;min-width:3px;border-radius:2px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.tools button{min-height:40px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);border-bottom:2px solid var(--line);padding:8px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:8px 8px;vertical-align:top}
+tbody tr.p{cursor:pointer}tbody tr.p:hover{background:var(--pane)}
+tr.art td{color:var(--mute)}
+td.n{font-variant-numeric:tabular-nums;text-align:right}
+.tag{display:inline-block;padding:1px 7px;border-radius:99px;font-size:12px;font-weight:600;background:var(--pane)}
+.tag.w{background:var(--or);color:#10223a}
+.det td{background:var(--pane);padding:14px}
+.aln{font:13px/1.45 var(--mono);white-space:pre;margin:0 0 12px}
+.aln .x{background:var(--or);color:#10223a;font-weight:600}
+.amp{font:13px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;margin:6px 0 0;max-height:220px;overflow:auto;background:var(--bg);padding:10px;border-radius:8px}
+.amp b{color:var(--or)}
+#out{display:none;margin-top:8px}
+.empty{color:var(--mute);background:var(--pane);border-radius:12px;padding:24px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}.det td{padding-inline-start:10px}.det td::before{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<div class="res">
+ <section id="hits"></section>
+ <section>
+  <h2 id="gelTitle">Virtual gel</h2>
+  <div id="gelWrap"><svg id="gel" role="img" aria-label="Simulated agarose gel"></svg><div id="legend"></div></div>
+ </section>
+ <section>
+  <h2>Where products fall</h2>
+  <div id="map"></div>
+ </section>
+ <section>
+  <h2>Products</h2>
+  <div class="tools">
+   <button class="ghost" id="cCsv" type="button">Copy CSV</button>
+   <button class="ghost" id="cFa" type="button">Copy amplicons (FASTA)</button>
+   <span class="hint" id="note"></span>
+  </div>
+  <textarea id="out" rows="6" readonly></textarea>
+  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Set</th><th>Template</th><th>Strand</th><th>Forward primer</th><th>Reverse primer</th><th>Start</th><th>End</th><th>Size (bp)</th><th>Probe</th><th>GC%</th></tr></thead><tbody id="tb"></tbody></table></div>
+  <p class="hint">Click a row for primer–template alignments and the amplicon sequence.</p>
+ </section>
+</div>
+</main>
+
+<script>
+/* ---------- engine (shared with the worker) ----------
+   Sequences are stored 2-bit packed (A0 C1 G2 T3, 4 per byte, first base in high bits)
+   with a list of [start,len] runs that are N / non-ACGT. Search codes: A1 C2 G4 T8, N 0. */
+function encP(s){const m={A:1,C:2,G:4,T:8,U:8,R:5,Y:10,S:6,W:9,K:12,M:3,B:14,D:13,H:11,V:7,N:15};const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=m[s[i]]||0;return a}
+function rcP(s){const m={A:'T',C:'G',G:'C',T:'A',U:'A',R:'Y',Y:'R',S:'S',W:'W',K:'M',M:'K',B:'V',V:'B',D:'H',H:'D',N:'N'};let o='';for(let i=s.length-1;i>=0;i--)o+=m[s[i]]||'N';return o}
+function unpack(pk,po,n,x,extra){
+ const t=new Uint8Array(n+extra),c=[1,2,4,8];
+ for(let i=0;i<n;i++)t[i]=c[(pk[po+(i>>2)]>>(6-2*(i&3)))&3];
+ for(const[s,l]of x)t.fill(0,s,s+l);
+ for(let i=n;i<n+extra;i++)t[i]=t[i%n];
+ return t;
+}
+/* f=1: primer reads along + strand, 3' end at its right. f=0: p is the reverse complement, 3' end at its left. */
+function findSites(t,lim,p,mm,e3,f){
+ const L=p.length,out=[],n=Math.min(lim,t.length-L+1);
+ for(let i=0;i<n;i++){
+  let m=0,ok=true;
+  if(f){for(let k=L-1;k>=0;k--){if(!(p[k]&t[i+k])){if(k>=L-e3||++m>mm){ok=false;break}}}}
+  else{for(let k=0;k<L;k++){if(!(p[k]&t[i+k])){if(k<e3||++m>mm){ok=false;break}}}}
+  if(ok)out.push({pos:i,mm:m});
+ }
+ return out;
+}
+/* job: {pk, recs:[{u,po,n,c,x}], sets, mm,e3,min,max,single} -> products for those records */
+function runJob(job){
+ const prods=[];let cap=false;
+ for(const r of job.recs){
+  const t=unpack(job.pk,r.po,r.n,r.x,r.c?Math.min(job.max,r.n*4):0),len=r.n;
+  job.sets.forEach((st,ti)=>{
+   const pr={F:st.F,R:st.R},fw={},rv={};
+   for(const k of['F','R']){fw[k]=findSites(t,len,encP(pr[k]),job.mm,job.e3,1);rv[k]=findSites(t,t.length,encP(rcP(pr[k])),job.mm,job.e3,0)}
+   const pairs=[['F','R','+'],['R','F','-']];if(job.single)pairs.push(['F','F','FF'],['R','R','RR']);
+   for(const[a,b,kind]of pairs){
+    const A=fw[a],B=rv[b],LB=pr[b].length;
+    for(const x of A){
+     let lo=0,hi=B.length;const tg=x.pos+job.min;
+     while(lo<hi){const m=(lo+hi)>>1;if(B[m].pos+LB<tg)lo=m+1;else hi=m}
+     for(let j=lo;j<B.length;j++){
+      const y=B[j],end=y.pos+LB,size=end-x.pos;
+      if(size>job.max)break;if(y.pos<x.pos)continue;
+      if(prods.length>=job.capLeft){cap=true;break}
+      prods.push({u:r.u,ti,a,b,kind,ap:x.pos,am:x.mm,bp:y.pos,bm:y.mm,start:x.pos,end,size});
+     }
+    }
+   }
+  });
+ }
+ return{prods,cap};
+}
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IU={A:1,C:2,G:4,T:8,U:8,R:5,Y:10,S:6,W:9,K:12,M:3,B:14,D:13,H:11,V:7,N:15};
+const COL=['#ff7a1a','#1f8fd1','#2bb673','#e0457b','#c99a2e','#0fb5ae'];
+let MAN=[],SEL=new Set(),OWN=[],R=null,ownId=0;
+const PK=new Map(); // acc -> Uint8Array packed genome
+
+/* ---------- packing user sequences ---------- */
+function packSeq(s){
+ const n=s.length,pk=new Uint8Array((n+3)>>2),x=[];let run=-1;
+ for(let i=0;i<n;i++){
+  const c=s.charCodeAt(i),v=c===65?0:c===67?1:c===71?2:(c===84||c===85)?3:-1;
+  if(v<0){if(run<0)run=i;continue}
+  if(run>=0){x.push([run,i-run]);run=-1}
+  pk[i>>2]|=v<<(6-2*(i&3));
+ }
+ if(run>=0)x.push([run,n-run]);
+ return{pk,x};
+}
+function b64(s){const b=atob(s),n=b.length,u=new Uint8Array(n);for(let i=0;i<n;i++)u[i]=b.charCodeAt(i);return u}
+
+/* ---------- genome library ---------- */
+async function loadMan(){
+ try{
+  MAN=await fetch('genomes.json').then(r=>{if(!r.ok)throw 0;return r.json()});
+  drawLib();
+ }catch(_){
+  $('libBox').innerHTML='<p class="hint">The genome library loads only in the online version of this app. Here, add your own sequences below.</p>';
+  $('own').open=true;
+ }
+}
+const mb=b=>(b/1e6).toFixed(b<1e5?2:1);
+function shown(){const q=$('q').value.trim().toLowerCase();return MAN.filter(g=>!q||(g.sp+' '+g.st+' '+g.g+' '+(g.fam||'')+' '+g.a).toLowerCase().includes(q))}
+function drawLib(){
+ const S=shown(),by=new Map();let h='',grp='',fam='';
+ for(const g of S){const k=g.g+'|'+g.sp;if(!by.has(k))by.set(k,[]);by.get(k).push(g)}
+ const size=g=>g.g==='Resistance genes'?g.r.length.toLocaleString()+' alleles':(g.n/1e6).toFixed(g.n<1e5?3:2)+' Mb'+(g.r.length>1?` · ${g.r.length} ${g.lv==='Contig'||g.lv==='Scaffold'?'contigs':'replicons'}`:'');
+ const draft=g=>g.lv==='Contig'||g.lv==='Scaffold'?' <span class="tag">draft</span>':'';
+ const row=(g,lab,cls)=>`<label${cls?` class="${cls}"`:''}><input type="checkbox" data-a="${esc(g.a)}" ${SEL.has(g.a)?'checked':''}><span>${lab}${draft(g)}</span><small>${size(g)}</small></label>`;
+ for(const[k,L]of by){
+  const g0=L[0],nm=g0.g==='Bacteria'?`<i>${esc(g0.sp)}</i>`:esc(g0.sp);
+  if(g0.g!==grp){grp=g0.g;fam='';h+=`<h3>${grp}</h3>`}
+  if(g0.fam&&g0.fam!==fam){fam=g0.fam;h+=`<h4>${esc(fam)}</h4>`}
+  if(L.length===1){h+=row(g0,`${nm} ${esc(g0.st)}`);continue}
+  const n=L.filter(g=>SEL.has(g.a)).length;
+  h+=`<label class="sp"><input type="checkbox" data-sp="${esc(k)}" ${n===L.length?'checked':''} ${n&&n<L.length?'data-mixed="1"':''}><span>${nm}</span><small>${n?`${n} of `:''}${L.length} strains</small></label>`+L.map(g=>row(g,esc(g.st)||'reference','st')).join('');
+ }
+ $('lib').innerHTML=h||'<p class="hint" style="padding:10px">No match.</p>';
+ for(const c of $('lib').querySelectorAll('[data-mixed]'))c.indeterminate=true;
+ selInfo();
+}
+function selInfo(){
+ const gs=MAN.filter(g=>SEL.has(g.a)),need=gs.filter(g=>!PK.has(g.a)).reduce((s,g)=>s+g.b,0);
+ $('selInfo').textContent=`${gs.length} of ${MAN.length} genomes selected`+(need?` · ${mb(need)} MB to load`:'');
+}
+$('q').oninput=drawLib;
+$('lib').addEventListener('change',e=>{
+ const{a,sp}=e.target.dataset;
+ if(sp){for(const g of shown())if(g.g+'|'+g.sp===sp)e.target.checked?SEL.add(g.a):SEL.delete(g.a)}
+ else if(a)e.target.checked?SEL.add(a):SEL.delete(a);else return;
+ drawLib();
+});
+$('selAll').onclick=()=>{for(const g of shown())SEL.add(g.a);drawLib()};
+$('selNone').onclick=()=>{SEL.clear();drawLib()};
+let DB=null;
+function idb(){if(DB)return DB;return DB=new Promise(res=>{try{const q=indexedDB.open('ispcr',1);q.onupgradeneeded=()=>q.result.createObjectStore('g');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null);q.onblocked=()=>res(null)}catch(_){res(null)}})}
+async function idbGet(k){const db=await idb();if(!db)return null;return new Promise(res=>{try{const r=db.transaction('g').objectStore('g').get(k);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)}catch(_){res(null)}})}
+async function idbPut(k,v){const db=await idb();if(!db)return;try{db.transaction('g','readwrite').objectStore('g').put(v,k)}catch(_){}}
+/* returns [packed bytes, downloaded from network?] */
+async function loadGenome(g){
+ if(PK.has(g.a))return[PK.get(g.a),false];
+ const key=g.a+':'+g.b;let u=await idbGet(key);
+ if(u instanceof Uint8Array&&u.length===g.b)return[u,false];
+ const r=await fetch(g.f);if(!r.ok)throw Error(g.sp+' '+g.st+': '+r.status);
+ u=b64(await r.text());idbPut(key,u);return[u,true];
+}
+
+/* ---------- own sequences ---------- */
+function parseFasta(txt,base){
+ const recs=[];let cur=null;
+ for(const line of txt.split(/\r?\n/)){
+  if(line.startsWith('>')){cur={id:line.slice(1).trim().split(/\s+/)[0]||base,desc:line.slice(1).trim(),parts:[]};recs.push(cur)}
+  else{if(!cur){cur={id:base,desc:base,parts:[]};recs.push(cur)}cur.parts.push(line)}
+ }
+ return recs.map(r=>({id:r.id,desc:r.desc,seq:r.parts.join('').toUpperCase().replace(/[^A-Z]/g,'')})).filter(r=>r.seq.length);
+}
+function addOwn(recs,circ){for(const r of recs){const{pk,x}=packSeq(r.seq);OWN.push({k:++ownId,id:r.id,desc:r.desc,n:r.seq.length,pk,x,circular:circ??$('circ').checked})}drawOwn()}
+function drawOwn(){
+ $('ownN').textContent=OWN.length||'';
+ $('tpl').innerHTML=OWN.map((t,i)=>`<li><span title="${esc(t.desc)}">${esc(t.id)}</span><small>${t.n.toLocaleString()} bp</small><label><input type="checkbox" data-c="${i}" ${t.circular?'checked':''}>circular</label><button type="button" data-x="${i}" aria-label="Remove ${esc(t.id)}">✕</button></li>`).join('');
+}
+$('tpl').addEventListener('click',e=>{const x=e.target.dataset.x;if(x!=null){OWN.splice(+x,1);drawOwn()}});
+$('tpl').addEventListener('change',e=>{const c=e.target.dataset.c;if(c!=null)OWN[+c].circular=e.target.checked});
+$('addPaste').onclick=()=>{const r=parseFasta($('paste').value,'seq_'+(ownId+1));if(!r.length)return say('Nothing to add: paste a FASTA record or raw sequence.',1);addOwn(r);$('paste').value='';say(`Added ${r.length} sequence(s).`)};
+$('file').onchange=async e=>{let n=0;for(const f of e.target.files){const r=parseFasta(await f.text(),f.name.replace(/\.[^.]+$/,''));n+=r.length;addOwn(r)}say(`Added ${n} sequence(s) from file.`);e.target.value=''};
+$('fetch').onclick=async()=>{
+ const ids=$('acc').value.split(/[\s,;]+/).filter(Boolean);if(!ids.length)return;
+ for(const id of ids){
+  say(`Fetching ${id} from NCBI…`);
+  try{
+   const u='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';
+   const fa=await fetch(`${u}efetch.fcgi?db=nuccore&id=${encodeURIComponent(id)}&rettype=fasta&retmode=text`).then(r=>{if(!r.ok)throw Error(r.status);return r.text()});
+   let circ=null;
+   try{const j=await fetch(`${u}esummary.fcgi?db=nuccore&id=${encodeURIComponent(id)}&retmode=json`).then(r=>r.json());const k=j.result.uids[0];circ=j.result[k].topology==='circular'}catch(_){}
+   const r=parseFasta(fa,id);if(!r.length)throw Error('empty');addOwn(r,circ);say(`Added ${id}${circ?' (circular)':''}.`);
+  }catch(err){
+   $('msg').className='err';$('msg').innerHTML=`Couldn't reach NCBI from this page. Download the FASTA from <a href="https://www.ncbi.nlm.nih.gov/nuccore/${encodeURIComponent(id)}?report=fasta" target="_blank" rel="noopener">NCBI nuccore</a> and upload it.`;
+   return;
+  }
+  await new Promise(r=>setTimeout(r,350));
+ }
+};
+function say(t,err){$('msg').className=err?'err':'';$('msg').textContent=t}
+
+/* ---------- primers ---------- */
+let PS=[{name:'16S 27F/1492R',F:'AGAGTTTGATCMTGGCTCAG',R:'TACGGYTACCTTGTTACGACTT',P:''}];
+const clean=x=>(x||'').toUpperCase().replace(/[^A-Z]/g,'');
+const okSeq=x=>!x||/^[ACGTURYSWKMBDHVN]+$/.test(x);
+function drawPS(){
+ $('ps').innerHTML=PS.map((s,i)=>`<tr>${['name','F','R','P'].map(k=>`<td><input data-i="${i}" data-k="${k}" value="${esc(s[k])}" spellcheck="false" aria-label="${{name:'Name',F:'Forward primer',R:'Reverse primer',P:'Probe'}[k]} ${i+1}" placeholder="${{name:'Set '+(i+1),F:'forward',R:'reverse',P:'optional'}[k]}" class="${k!=='name'&&!okSeq(clean(s[k]))?'bad':''}"></td>`).join('')}<td><button type="button" data-del="${i}" aria-label="Remove set ${i+1}">✕</button></td></tr>`).join('');
+}
+$('ps').addEventListener('input',e=>{const{i,k}=e.target.dataset;if(i==null)return;PS[+i][k]=e.target.value;if(k!=='name')e.target.classList.toggle('bad',!okSeq(clean(e.target.value)))});
+$('ps').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){PS.splice(+d,1);if(!PS.length)PS.push({name:'',F:'',R:'',P:''});drawPS()}});
+$('addSet').onclick=()=>{PS.push({name:'',F:'',R:'',P:''});drawPS();$('ps').querySelector('tr:last-child input[data-k=F]').focus()};
+function parsePrimers(){
+ const sets=[],bad=[];
+ PS.forEach((s,i)=>{
+  const F=clean(s.F),R=clean(s.R),P=clean(s.P),name=s.name.trim()||'Set '+(i+1);
+  if(!F&&!R)return;
+  if(!F||!R){bad.push(`${name}: needs both forward and reverse`);return}
+  for(const x of[F,R,P])if(!okSeq(x))bad.push(`${name}: "${x}" has non-IUPAC characters`);
+  sets.push({name,F,R,P});
+ });
+ return{sets,bad};
+}
+
+/* ---------- run ---------- */
+let busy=false,pool=null;const idle=[],waiters=[];
+const NW=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
+function mkWorker(){
+ const src=[encP,rcP,unpack,findSites,runJob].map(f=>f.toString()).join('\n')+'\nonmessage=e=>postMessage(runJob(e.data))';
+ return new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+}
+function getPool(){if(pool!==null)return pool;try{pool=[];for(let i=0;i<NW;i++){const w=mkWorker();pool.push(w);idle.push(w)}}catch(_){pool=false}return pool}
+function release(w){const n=waiters.shift();n?n(w):idle.push(w)}
+function exec(job){
+ if(!getPool())return Promise.resolve(runJob(job));
+ return new Promise(res=>{
+  const go=w=>{w.onmessage=e=>{res(e.data);release(w)};w.onerror=ev=>{ev.preventDefault?.();pool=false;res(runJob(job))};w.postMessage(job)};
+  const w=idle.pop();w?go(w):waiters.push(go);
+ });
+}
+/* search order for the whole library: resistance genes and viruses, one strain per species, then the other strains */
+function priority(G){const g=G.g;return !g?0:g.g!=='Bacteria'?1:g.rep?2:3}
+$('run').onclick=run;
+async function run(){
+ if(busy)return;
+ const{sets,bad}=parsePrimers();
+ if(bad.length)return say(bad.join(' · '),1);
+ if(!sets.length)return say('Add at least one primer set.',1);
+ const auto=$('mode').value==='auto',lib=auto?MAN:MAN.filter(g=>SEL.has(g.a));
+ if(!lib.length&&!OWN.length)return say('Tick at least one genome, switch to the whole library, or add your own sequence.',1);
+ const P={sets,mm:+$('mm').value,e3:Math.max(0,+$('e3').value|0),min:Math.max(1,+$('minS').value|0),max:Math.max(10,+$('maxS').value|0),single:$('single').checked};
+ if(P.min>P.max)return say('Min product size is larger than max.',1);
+ busy=true;$('run').disabled=true;const t0=performance.now();
+ const U=[],groups=[],prods=[],failed=[];let net=0,stop=false,last=0;
+ for(const t of OWN){groups.push({kind:'own',label:t.id,sub:'your sequence',pk:t.pk,recs:[{u:U.length,po:0,n:t.n,c:t.circular,x:t.x}]});U.push({g:groups.length-1,id:t.id,title:t.desc,n:t.n,c:t.circular,pk:t.pk,po:0,x:t.x})}
+ for(const g of lib){const gi=groups.length;groups.push({kind:'lib',label:g.sp,sub:g.st,g,recs:g.r.map(r=>{U.push({g:gi,id:r.id,title:r.t,n:r.n,c:r.c,po:r.o,x:r.x,acc:g.a});return{u:U.length-1,po:r.o,n:r.n,c:r.c,x:r.x}})})}
+ R={U,groups,sets,P,prods,cap:false,done:0,running:true};
+ const queue=groups.map((G,i)=>i).sort((a,b)=>priority(groups[a])-priority(groups[b])||a-b);
+ const hitN=()=>new Set(prods.map(p=>U[p.u].g)).size;
+ const prog=()=>{say(`Searching… ${R.done} of ${groups.length} templates · ${hitN()} with products${net?` · downloaded ${mb(net)} MB`:''}`);const now=performance.now();if(now-last>700){last=now;render()}};
+ const task=async gi=>{
+  const G=groups[gi];
+  try{
+   if(G.kind==='lib'){const[u,fromNet]=await loadGenome(G.g);if(fromNet)net+=G.g.b;G.pk=u}
+   if(stop)return;
+   const r=await exec({pk:G.pk,recs:G.recs,...P,capLeft:Math.max(0,20000-prods.length)});
+   if(r.prods.length){for(const x of G.recs)U[x.u].pk=G.pk;if(G.kind==='lib')PK.set(G.g.a,G.pk);prods.push(...r.prods)}
+   else if(G.kind==='lib'&&auto){G.pk=null;PK.delete(G.g.a)}
+   if(r.cap){R.cap=true;stop=true}
+  }catch(err){failed.push(gname(G))}
+  R.done++;prog();
+ };
+ let next=0;
+ await Promise.all(Array.from({length:Math.min(NW+3,queue.length)},async()=>{while(next<queue.length&&!stop)await task(queue[next++])}));
+ prods.sort((a,b)=>U[a.u].g-U[b.u].g||a.u-b.u||a.ti-b.ti||a.start-b.start);
+ R.running=false;
+ const secs=((performance.now()-t0)/1000).toFixed(1);
+ say(`Done: ${groups.length} template${groups.length>1?'s':''} searched in ${secs} s${net?` (downloaded ${mb(net)} MB, kept in this browser for next time)`:''}.`+(failed.length?` Could not load: ${failed.slice(0,5).join(', ')}${failed.length>5?'…':''}.`:''),failed.length>0);
+ render();
+ busy=false;$('run').disabled=false;selInfo();
+}
+
+/* ---------- sequence access on results ---------- */
+function sub(u,a,b){ // letters for extended coords [a,b), wrapping on circular
+ const T=R.U[u],n=T.n,L='ACGT';let s='';
+ const xs=T.x.filter(([st,l])=>true);
+ for(let i=a;i<b;i++){const j=i%n;let v=L[(T.pk[T.po+(j>>2)]>>(6-2*(j&3)))&3];
+  if(xs.length)for(const[st,l]of xs)if(j>=st&&j<st+l){v='N';break}
+  s+=v}
+ return s;
+}
+function ampSeq(p){let s=sub(p.u,p.start,p.end);if(p.kind==='-')s=rcP(s);return s}
+function gc(s){let g=0;for(const c of s)if(c==='G'||c==='C')g++;return s.length?100*g/s.length:0}
+function pr(p,k){return R.sets[p.ti][k]}
+function probeHit(p,s){
+ const P=R.sets[p.ti].P;if(!P||p.kind==='FF'||p.kind==='RR')return null;
+ const pk=packSeq(s),t=unpack(pk.pk,0,s.length,pk.x,0);
+ const a=findSites(t,s.length,encP(P),R.P.mm,0,1),b=findSites(t,s.length,encP(rcP(P)),R.P.mm,0,0);
+ const h=a.map(x=>({...x,st:'+'})).concat(b.map(x=>({...x,st:'−'}))).sort((x,y)=>x.mm-y.mm);
+ return h[0]||false;
+}
+function coord(p){const n=R.U[p.u].n,e=p.end>n?((p.end-1)%n)+1:p.end;return{s:p.start+1,e,wrap:p.end>n}}
+function strand(p){return p.kind==='+'?'+':p.kind==='-'?'−':p.kind==='FF'?'F only':'R only'}
+function sites(p){const n=R.U[p.u].n,A=pr(p,p.a),B=pr(p,p.b),w=x=>(x%n)+1;
+ const fw={nm:p.a,from:w(p.ap),to:w(p.ap+A.length-1),mm:p.am},rv={nm:p.b,from:w(p.bp),to:w(p.bp+B.length-1),mm:p.bm};
+ return p.kind==='-'?{f:rv,r:fw}:{f:fw,r:rv}}
+const NM={F:'Forward',R:'Reverse'};
+const cell=s=>`${NM[s.nm]} <small style="color:var(--mute)">${s.from.toLocaleString()}–${s.to.toLocaleString()}</small><br>${s.mm?`<span class="tag w">${s.mm} mm</span>`:'<span class="tag">0 mm</span>'}`;
+const gname=G=>G.kind==='lib'?`${G.label} ${G.sub}`.trim():G.label;
+const isPl=u=>/plasmid/i.test(R.U[u].title);
+
+/* ---------- render ---------- */
+function render(){
+ const P=R.prods,main=P.filter(p=>p.kind==='+'||p.kind==='-');
+ const gHit=new Set(P.map(p=>R.U[p.u].g)).size;
+ $('stat').innerHTML=[[P.length,'products'],[main.length,'F→R products'],[`${gHit}/${R.groups.length}`,'templates hit']].map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('');
+ const ds=new Set(P.map(p=>p.size)).size;
+ $('gelTitle').textContent=P.length?`${P.length} product${P.length>1?'s':''} in ${gHit} template${gHit>1?'s':''}, ${ds} distinct size${ds>1?'s':''}`:'No products predicted';
+ $('note').textContent=R.cap?'Stopped at 20,000 products: tighten stringency.':P.length>1500?'Table shows the first 1,500 rows; copy CSV for all.':'';
+ document.querySelector('.res').style.opacity='';
+ drawHits();drawGel();
+ if(R.running){$('tb').innerHTML='<tr><td colspan="11" style="color:var(--mute)">Table fills in when the search finishes.</td></tr>';$('map').innerHTML='<div class="empty">Searching…</div>';return}
+ drawMap();drawTable();
+}
+function drawHits(){
+ if(!R){$('hits').innerHTML='';return}
+ const by=new Map();for(const p of R.prods){const g=R.U[p.u].g;if(!by.has(g))by.set(g,[]);by.get(g).push(p)}
+ const one=R.sets.length>1;
+ const rows=[...by.keys()].sort((a,b)=>a-b).map(gi=>{const G=R.groups[gi],L=by.get(gi);
+  const parts=R.sets.map((st,ti)=>{const m=L.filter(p=>p.ti===ti&&p.kind.length===1),a=L.filter(p=>p.ti===ti&&p.kind.length>1).length;if(!m.length&&!a)return'';
+   const sz=[...new Set(m.map(p=>p.size))].sort((x,y)=>x-y);
+   return`${one?esc(st.name)+': ':''}${m.length?`${m.length} × ${sz.slice(0,4).map(x=>x.toLocaleString()+' bp').join(', ')}${sz.length>4?'…':''}`:''}${a?` <span class="tag">${a} single-primer</span>`:''}`}).filter(Boolean).join(' · ');
+  return`<li><span>${G.kind==='lib'&&G.g.g==='Bacteria'?`<i>${esc(G.label)}</i> ${esc(G.sub)}`:esc(gname(G))}</span><b>${parts}</b></li>`});
+ const left=R.groups.length-by.size-(R.running?R.groups.length-R.done:0);
+ $('hits').innerHTML=rows.length?`<h2>${R.running?'Products so far':'Where your primers amplify'}</h2><ul class="hits">${rows.slice(0,60).join('')}</ul>${rows.length>60?`<p class="hint">+ ${rows.length-60} more templates with products: see the table.</p>`:''}<p class="hint">${R.running?`${R.done} of ${R.groups.length} templates searched so far…`:left?`No products in the other ${left} template${left===1?'':'s'}.`:''}</p>`
+  :R.running?`<h2>Searching…</h2><p class="hint">${R.done} of ${R.groups.length} templates searched.</p>`:'';
+}
+const LAD=[100,200,300,400,500,700,1000,1500,2000,3000,5000,10000];
+function drawGel(){
+ const svg=$('gel'),W=svg.clientWidth||600,H=340;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ if(!R)return;
+ const lanes=[],key=new Map();let more=false;
+ for(const p of R.prods){const k=R.U[p.u].g+'|'+p.ti;if(!key.has(k)){if(lanes.length>=20){more=true;continue}key.set(k,lanes.length);lanes.push({g:R.U[p.u].g,ti:p.ti,b:{}})}const L=lanes[key.get(k)];L.b[p.size]=(L.b[p.size]||0)+1}
+ const n=lanes.length+1,lw=Math.min(70,(W-50)/n),x0=44,top=30,bot=H-14,lo=Math.log10(50),hi=Math.log10(12000);
+ const y=s=>top+(hi-Math.log10(Math.max(50,Math.min(12000,s))))/(hi-lo)*(bot-top);
+ let g=`<rect x="0" y="0" width="${W}" height="${H}" fill="#0e1a28"/>`;
+ for(let i=0;i<n;i++){const x=x0+i*lw;g+=`<rect x="${x+lw*.12}" y="12" width="${lw*.76}" height="8" fill="#03080f" rx="1"/><text x="${x+lw/2}" y="${H-1}" fill="#9fb2c8" font-size="11" text-anchor="middle" font-family="Inter">${i?i:'L'}</text>`}
+ for(const s of LAD){const yy=y(s);g+=`<rect x="${x0+lw*.14}" y="${yy-1.5}" width="${lw*.72}" height="3" fill="#cfe3f5" opacity="${s===500||s===1000||s===3000?.95:.55}"/><text x="${x0-6}" y="${yy+4}" fill="#9fb2c8" font-size="10" text-anchor="end" font-family="Inter">${s>=1000?s/1000+'k':s}</text>`}
+ lanes.forEach((L,i)=>{const x=x0+(i+1)*lw;for(const[s,c]of Object.entries(L.b)){const yy=y(+s),h=2.5+Math.min(4,c);g+=`<rect x="${x+lw*.14}" y="${yy-h/2}" width="${lw*.72}" height="${h}" rx="1" fill="#fff" opacity="${Math.min(1,.55+.15*c)}" style="filter:drop-shadow(0 0 3px #fff8)"><title>${+s} bp ×${c}</title></rect>`}});
+ svg.innerHTML=g;
+ $('legend').innerHTML='<span>L · ladder</span>'+lanes.map((L,i)=>`<span>${i+1} · ${esc(gname(R.groups[L.g]))}${R.sets.length>1?' · '+esc(R.sets[L.ti].name):''}</span>`).join('')+(more?'<span>(first 20 lanes)</span>':'');
+}
+const gro=new ResizeObserver(drawGel);gro.observe($('gel'));
+function drawMap(){
+ if(!R)return;
+ const by=new Map();for(const p of R.prods){if(!by.has(p.u))by.set(p.u,[]);by.get(p.u).push(p)}
+ const ks=[...by.keys()];
+ $('map').innerHTML=ks.length?ks.slice(0,40).map(u=>{const T=R.U[u],n=T.n;return`<div class="t"><span title="${esc(T.title)}">${esc(gname(R.groups[T.g]))}<br><small style="color:var(--mute)">${esc(T.id)}${isPl(u)?' · plasmid':''}</small></span><div class="bar">${by.get(u).slice(0,400).map(p=>{const l=p.start/n*100,w=Math.max(.3,Math.min(100-l,p.size/n*100));return`<i style="left:${l}%;width:${w}%;background:${COL[p.ti%COL.length]};opacity:${p.kind.length>1?.45:1}" title="${esc(R.sets[p.ti].name)} ${p.size} bp @ ${p.start+1}"></i>`}).join('')}</div></div>`}).join('')+`<p class="hint">${R.sets.map((s,i)=>`<span style="color:${COL[i%COL.length]}">■</span> ${esc(s.name)}`).join(' &nbsp; ')} · faded = single-primer product</p>`
+ :R.running?'<div class="empty">Searching…</div>':`<div class="empty"><b>No products in ${R.groups.length===1?'the 1 template':`the ${R.groups.length} templates`} searched:</b> ${R.groups.slice(0,6).map(G=>esc(gname(G))).join(', ')}${R.groups.length>6?` and ${R.groups.length-6} more`:''}.<br>Your primers' target is probably not in ${R.groups.length===1?'this genome':'these genomes'}. Search the genome library for the target organism or gene (e.g. NDM, KPC, MRSA), tick it and run again.</div>`;
+}
+function drawTable(){
+ const rows=R.prods.slice(0,1500);
+ $('tb').innerHTML=rows.map((p,i)=>{const c=coord(p),s=ampSeq(p),ph=probeHit(p,s),art=p.kind.length>1,st=sites(p),T=R.U[p.u],G=R.groups[T.g];
+  return`<tr class="p${art?' art':''}" data-i="${i}"><td class="n">${i+1}</td><td>${esc(R.sets[p.ti].name)}</td><td>${G.kind==='lib'?`<i>${esc(G.label)}</i> ${esc(G.sub)}`:esc(G.label)}<br><small style="color:var(--mute)">${esc(T.id)}</small>${isPl(p.u)?' <span class="tag">plasmid</span>':''}</td><td>${strand(p)}${art?' <span class="tag">artefact</span>':''}</td><td>${cell(st.f)}</td><td>${cell(st.r)}</td><td class="n">${c.s.toLocaleString()}</td><td class="n">${c.e.toLocaleString()}${c.wrap?' <span class="tag w" title="crosses the origin">↻</span>':''}</td><td class="n"><b>${p.size.toLocaleString()}</b></td><td>${ph===null?'–':ph?`${ph.st} @${ph.pos+1}${ph.mm?` (${ph.mm} mm)`:''}`:'<span class="tag">none</span>'}</td><td class="n">${gc(s).toFixed(1)}</td></tr>`}).join('')
+  ||'<tr><td colspan="11" style="color:var(--mute)">No products.</td></tr>';
+}
+$('tb').addEventListener('click',e=>{
+ const tr=e.target.closest('tr.p');if(!tr)return;
+ if(tr.nextElementSibling?.classList.contains('det')){tr.nextElementSibling.remove();return}
+ const p=R.prods[+tr.dataset.i],A=pr(p,p.a),B=pr(p,p.b);
+ const site=(P,pos,fwd)=>{const raw=sub(p.u,pos,pos+P.length),tg=fwd?raw:rcP(raw);let a='',m='',b='';
+  for(let i=0;i<P.length;i++){const ok=IU[P[i]]&IU[tg[i]]&&tg[i]!=='N';a+=ok?P[i]:`<span class="x">${P[i]}</span>`;m+=ok?'|':' ';b+=ok?tg[i]:`<span class="x">${tg[i]}</span>`}
+  return{a,m,b}};
+ const n=R.U[p.u].n,pos=x=>(x%n)+1;
+ const s1=site(A,p.ap,1),s2=site(B,p.bp,0);
+ const fmt=(nm,s,st,from,to)=>`<pre class="aln">${NM[nm].padEnd(7)} primer  5' ${s.a} 3'\n                 ${s.m}\ntemplate (${st})    5' ${s.b} 3'   ${from.toLocaleString()}–${to.toLocaleString()}</pre>`;
+ const s=ampSeq(p),hF=p.kind==='-'?B.length:A.length,hR=p.kind==='-'?A.length:B.length;
+ const amp=`<b>${s.slice(0,hF)}</b>${s.slice(hF,s.length-hR)}<b>${s.slice(s.length-hR)}</b>`;
+ const d=document.createElement('tr');d.className='det';
+ d.innerHTML=`<td colspan="11">${fmt(p.a,s1,'+',pos(p.ap),pos(p.ap+A.length-1))}${fmt(p.b,s2,'−',pos(p.bp+B.length-1),pos(p.bp))}<p class="hint" style="margin:0 0 8px">${esc(R.U[p.u].title)}</p><div class="row"><strong style="flex:1">Amplicon · ${s.length} bp</strong><button class="ghost" type="button" data-cp>Copy sequence</button></div><div class="amp">${amp}</div></td>`;
+ d.querySelector('[data-cp]').onclick=()=>{const c=coord(p);copy(`>${R.sets[p.ti].name}|${R.U[p.u].id}:${c.s}-${c.e}|${p.size}bp\n${s}`)};
+ tr.after(d);
+});
+function copy(t){
+ const o=$('out');
+ navigator.clipboard.writeText(t).then(()=>{say('Copied to clipboard.');o.style.display='none'},()=>{o.value=t;o.style.display='block';o.select();say('Clipboard blocked: text is selected below, press Ctrl/⌘+C.')});
+}
+const q=v=>/[,"]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:v;
+$('cCsv').onclick=()=>{if(!R)return;copy(['set,organism,strain,sequence_id,strand,forward_primer,fwd_start,fwd_end,fwd_mismatches,reverse_primer,rev_start,rev_end,rev_mismatches,start,end,size,probe,gc_pct,wraps_origin'].concat(R.prods.map(p=>{const c=coord(p),s=ampSeq(p),ph=probeHit(p,s),st=sites(p),T=R.U[p.u],G=R.groups[T.g];return[R.sets[p.ti].name,G.label,G.kind==='lib'?G.sub:'',T.id,strand(p),NM[st.f.nm],st.f.from,st.f.to,st.f.mm,NM[st.r.nm],st.r.from,st.r.to,st.r.mm,c.s,c.e,p.size,ph===null?'':ph?`${ph.st}${ph.pos+1}/${ph.mm}mm`:'none',gc(s).toFixed(1),c.wrap].map(q).join(',')})).join('\n'))};
+$('cFa').onclick=()=>{if(!R)return;copy(R.prods.map(p=>{const c=coord(p);return`>${R.sets[p.ti].name}|${R.U[p.u].id}:${c.s}-${c.e}|${strand(p)}|${p.size}bp\n${ampSeq(p).replace(/(.{70})/g,'$1\n')}`}).join('\n'))};
+
+/* ---------- results go stale when inputs change ---------- */
+function stale(){if(!R||R.running)return;$('msg').className='err';$('msg').textContent='Primers or settings changed since this result: click Run PCR to update.';document.querySelector('.res').style.opacity=.4}
+$('ps').addEventListener('input',stale);
+for(const i of['mm','e3','minS','maxS','single','mode'])$(i).addEventListener('change',stale);
+$('ps').addEventListener('click',e=>{if(e.target.dataset.del!=null)stale()});
+
+/* ---------- search mode ---------- */
+function setMode(){const a=$('mode').value==='auto';$('libBox').classList.toggle('auto',a);$('autoNote').style.display=a?'':'none';$('run').textContent=a?'Run PCR on whole library':'Run PCR on ticked genomes'}
+$('mode').onchange=setMode;
+
+/* ---------- state across reloads ---------- */
+const FIDS=['mm','e3','minS','maxS','single','circ','q','mode'];
+const state=()=>({ps:PS,sel:[...SEL],f:Object.fromEntries(FIDS.map(i=>[i,$(i).type==='checkbox'?$(i).checked:$(i).value]))});
+async function boot(d){
+ if(Array.isArray(d?.ps)&&d.ps.length)PS=d.ps;
+ if(d?.f)for(const i of FIDS)if(i in d.f){if($(i).type==='checkbox')$(i).checked=!!d.f[i];else $(i).value=d.f[i]}
+ SEL=new Set(Array.isArray(d?.sel)?d.sel:['GCF_000005845.2']);
+ drawPS();drawOwn();setMode();
+ window.claude?.hot?.snapshot?.(state);
+ await loadMan();
+ if(!MAN.length)$('mode').value='ticked',setMode();
+ if(MAN.length&&$('mode').value==='ticked')run();
+ else $('hits').innerHTML='<h2>Paste your primers and run</h2><p class="hint">The whole library is searched automatically: '+MAN.length+' genomes and resistance gene sets. Only templates with products are shown.</p>';
+}
+const H=window.claude?.hot;H?.ready?H.ready(boot):boot(H?.data??{});
+}
+</script>
+
+</body>
+</html>
